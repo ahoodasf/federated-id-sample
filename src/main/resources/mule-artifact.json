@@ -1,0 +1,14 @@
+{
+  "minMuleVersion": "4.4.0",
+  "secureProperties": [],
+  "classLoaderModelLoaderDescriptor": {
+    "id": "mule",
+    "attributes": {
+      "exportedResources": []
+    }
+  },
+  "bundleDescriptorLoader": {
+    "id": "mule",
+    "attributes": {}
+  }
+}

@@ -1,0 +1,21 @@
+# HTTP Listener Configuration
+http:
+  host: "0.0.0.0"
+  port: "8081"
+
+# Okta OAuth Configuration
+okta:
+  domain: "trial-1599626.okta.com"
+  issuer: "https://trial-1599626.okta.com/oauth2/ausx42d5z5MjVMhlA697"
+  jwksUri: "https://trial-1599626.okta.com/oauth2/ausx42d5z5MjVMhlA697/v1/keys"
+  audience: "api://graph"  # For your API
+  graphApiAudience: "https://graph.microsoft.com"  # For Graph API calls
+
+# Microsoft Entra ID (Azure AD) Configuration
+microsoft:
+  tenantId: "3c7f3dbd-6321-4c10-bf89-feabfba9fc8e"
+  clientId: "708e0bdc-88e1-4c71-a14e-08f677fa09a4"
+  clientSecret: "O8UZG2mrk19hvhwg54X1ewJnyLlya3AsNK39UIkqupwNIzFkw3macxFx8_t_waVo"
+  tokenEndpoint: "https://login.microsoftonline.com/3c7f3dbd-6321-4c10-bf89-feabfba9fc8e/oauth2/v2.0/token"
+  jwksUri: "https://login.microsoftonline.com/3c7f3dbd-6321-4c10-bf89-feabfba9fc8e/discovery/v2.0/keys"
+  issuer: "https://login.microsoftonline.com/3c7f3dbd-6321-4c10-bf89-feabfba9fc8e/v2.0"

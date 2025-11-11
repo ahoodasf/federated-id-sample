@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Configuration>
+    <Appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="%d{HH:mm:ss.SSS} [%t] %-5level %logger{36} - %msg%n"/>
+        </Console>
+    </Appenders>
+
+    <Loggers>
+        <!-- Application logs -->
+        <AsyncLogger name="com.example" level="INFO"/>
+        
+        <!-- Mule logs -->
+        <AsyncLogger name="org.mule" level="INFO"/>
+        <AsyncLogger name="org.mule.service.http" level="WARN"/>
+        
+        <!-- HTTP Connector logs -->
+        <AsyncLogger name="org.mule.extension.http" level="WARN"/>
+        
+        <Root level="INFO">
+            <AppenderRef ref="Console"/>
+        </Root>
+    </Loggers>
+
+</Configuration>

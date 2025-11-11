@@ -1,0 +1,222 @@
+#%RAML 1.0
+title: Simple Mule Starter API
+version: v1
+baseUri: https://your-app-name.cloudhub.io/api
+protocols: [ HTTPS ]
+
+description: |
+  A simple Mule API with OAuth 2.0 JWT token protection.
+  
+  ## Authentication
+  All protected endpoints require OAuth 2.0 Bearer token in the Authorization header.
+  
+  ## Getting Started
+  1. Obtain access token from your OAuth provider (Okta)
+  2. Include token in Authorization header: `Bearer <token>`
+  3. Make requests to protected endpoints
+
+mediaType: application/json
+
+securitySchemes:
+  oauth_2_0:
+    description: OAuth 2.0 authentication using JWT tokens from Okta
+    type: OAuth 2.0
+    describedBy:
+      headers:
+        Authorization:
+          description: |
+            Used to send a valid OAuth 2.0 Bearer token.
+            Example: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
+          type: string
+          required: true
+      responses:
+        401:
+          description: Unauthorized - Invalid or missing token
+          body:
+            application/json:
+              example: |
+                {
+                  "status": "Error",
+                  "message": "Unauthorized - Invalid or missing token",
+                  "timestamp": "2025-11-07T12:00:00Z"
+                }
+        403:
+          description: Forbidden - Valid token but insufficient permissions
+    settings:
+      authorizationUri: https://trial-1599626.okta.com/oauth2/ausx42d5z5MjVMhlA697/v1/authorize
+      accessTokenUri: https://trial-1599626.okta.com/oauth2/ausx42d5z5MjVMhlA697/v1/token
+      authorizationGrants: [ client_credentials ]
+      scopes:
+        - read
+        - write
+
+types:
+  SuccessResponse:
+    type: object
+    properties:
+      status:
+        type: string
+        example: "Success"
+      message:
+        type: string
+        example: "Request processed successfully"
+      timestamp:
+        type: datetime
+        example: "2025-11-07T12:00:00Z"
+      user?:
+        type: string
+        example: "user@example.com"
+      clientId?:
+        type: string
+        example: "0oa1234567890abcdef"
+  
+  ErrorResponse:
+    type: object
+    properties:
+      status:
+        type: string
+        example: "Error"
+      message:
+        type: string
+        example: "An error occurred"
+      timestamp:
+        type: datetime
+        example: "2025-11-07T12:00:00Z"
+  
+  HealthResponse:
+    type: object
+    properties:
+      status:
+        type: string
+        enum: [ UP, DOWN ]
+        example: "UP"
+      application:
+        type: string
+        example: "Simple Mule Starter with OAuth"
+      version:
+        type: string
+        example: "1.0.0"
+      timestamp:
+        type: datetime
+        example: "2025-11-07T12:00:00Z"
+
+/health:
+  displayName: Health Check
+  description: Check if the API is running and responsive. No authentication required.
+  get:
+    description: Returns the health status of the API
+    responses:
+      200:
+        description: API is healthy and running
+        body:
+          application/json:
+            type: HealthResponse
+            example: |
+              {
+                "status": "UP",
+                "application": "Simple Mule Starter with OAuth",
+                "version": "1.0.0",
+                "timestamp": "2025-11-07T12:00:00Z"
+              }
+
+/protected:
+  displayName: Protected Endpoint
+  description: A protected endpoint that requires OAuth 2.0 JWT authentication
+  securedBy: [ oauth_2_0 ]
+  get:
+    description: |
+      Access a protected resource. Requires valid OAuth 2.0 Bearer token.
+      Returns user information extracted from the JWT token.
+    queryParameters:
+      debug?:
+        type: boolean
+        description: Include additional debug information in response
+        default: false
+        example: true
+    responses:
+      200:
+        description: Request processed successfully
+        body:
+          application/json:
+            type: SuccessResponse
+            example: |
+              {
+                "status": "Success",
+                "message": "Request processed successfully",
+                "timestamp": "2025-11-07T12:00:00Z",
+                "user": "user@example.com",
+                "clientId": "0oa1234567890abcdef"
+              }
+      401:
+        description: Unauthorized - Invalid or missing token
+        body:
+          application/json:
+            type: ErrorResponse
+            example: |
+              {
+                "status": "Error",
+                "message": "Unauthorized - Invalid or missing token",
+                "timestamp": "2025-11-07T12:00:00Z"
+              }
+      500:
+        description: Internal server error
+        body:
+          application/json:
+            type: ErrorResponse
+            example: |
+              {
+                "status": "Error",
+                "message": "An internal error occurred",
+                "timestamp": "2025-11-07T12:00:00Z"
+              }
+  
+  post:
+    description: |
+      Submit data to a protected resource. Requires valid OAuth 2.0 Bearer token.
+    body:
+      application/json:
+        type: object
+        properties:
+          data:
+            type: string
+            description: Data to be processed
+            required: true
+            example: "Sample data"
+        example: |
+          {
+            "data": "Sample data to process"
+          }
+    responses:
+      200:
+        description: Data processed successfully
+        body:
+          application/json:
+            type: SuccessResponse
+            example: |
+              {
+                "status": "Success",
+                "message": "Data processed successfully",
+                "timestamp": "2025-11-07T12:00:00Z"
+              }
+      401:
+        description: Unauthorized - Invalid or missing token
+        body:
+          application/json:
+            type: ErrorResponse
+      400:
+        description: Bad Request - Invalid input data
+        body:
+          application/json:
+            type: ErrorResponse
+            example: |
+              {
+                "status": "Error",
+                "message": "Invalid input data",
+                "timestamp": "2025-11-07T12:00:00Z"
+              }
+      500:
+        description: Internal server error
+        body:
+          application/json:
+            type: ErrorResponse
+

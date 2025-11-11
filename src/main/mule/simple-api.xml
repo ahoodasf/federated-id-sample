@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule
+	xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd 
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<!-- ========================================= -->
+	<!-- Configuration Properties -->
+	<!-- ========================================= -->
+	<configuration-properties file="config.yaml" />
+
+	<!-- ========================================= -->
+	<!-- HTTP Listener Configuration -->
+	<!-- ========================================= -->
+	<http:listener-config name="HTTP_Listener_Config">
+		<http:listener-connection host="${http.host}"
+			port="${http.port}" />
+	</http:listener-config>
+
+	<!-- ========================================= -->
+	<!-- HTTP Request Config for Microsoft Graph API -->
+	<!-- ========================================= -->
+	<http:request-config name="Graph_API_Config">
+		<http:request-connection host="graph.microsoft.com"
+			protocol="HTTPS" port="443" />
+	</http:request-config>
+
+	<!-- ========================================= -->
+	<!-- HTTP Request Config for Azure Token Exchange -->
+	<!-- ========================================= -->
+	<http:request-config name="Azure_Token_Config">
+		<http:request-connection host="login.microsoftonline.com"
+			protocol="HTTPS" port="443" />
+	</http:request-config>
+
+	<!-- ========================================= -->
+	<!-- MAIN FLOW: Protected API Endpoint -->
+	<!-- API Manager handles JWT validation -->
+	<!-- ========================================= -->
+	<flow name="protected-api-flow">
+		<http:listener config-ref="HTTP_Listener_Config"
+			path="/api/protected" allowedMethods="GET,POST" />
+
+		<logger level="INFO"
+			message="========================================" />
+		<logger level="INFO"
+			message="Received request to protected endpoint" />
+		<logger level="INFO"
+			message="========================================" />
+
+		<!-- Extract JWT token from Authorization header -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="authHeader"><![CDATA[%dw 2.0
+output application/java
+---
+attributes.headers.authorization default ""]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Extract token (remove "Bearer " prefix if present) -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="jwtToken"><![CDATA[%dw 2.0
+output application/java
+---
+if (vars.authHeader startsWith "Bearer ")
+    vars.authHeader[7 to -1]
+else
+    vars.authHeader]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<logger level="INFO"
+			message="#['JWT Token: ' ++ (vars.jwtToken[0 to 50] default 'No token') ++ '...']" />
+
+		<!-- Decode JWT token payload -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="tokenParts"><![CDATA[%dw 2.0
+output application/java
+---
+vars.jwtToken splitBy "."]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Extract and decode payload (second part of JWT) -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="tokenPayload"><![CDATA[%dw 2.0
+import * from dw::core::Binaries
+output application/json
+---
+fromBase64(vars.tokenParts[1]) as String]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Parse JSON payload -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="tokenDetails"><![CDATA[%dw 2.0
+output application/java
+---
+read(vars.tokenPayload, "application/json")]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Log all JWT token properties -->
+		<logger level="INFO"
+			message="========================================" />
+		<logger level="INFO" message="JWT TOKEN PROPERTIES:" />
+		<logger level="INFO"
+			message="========================================" />
+		<logger level="INFO"
+			message="#['Full Token Details: ' ++ write(vars.tokenDetails, 'application/json', {'indent': false})]" />
+		<logger level="INFO"
+			message="========================================" />
+		<logger level="INFO"
+			message="#['Issuer (iss):     ' ++ (vars.tokenDetails.iss default 'N/A')]" />
+		<logger level="INFO"
+			message="#['Subject (sub):    ' ++ (vars.tokenDetails.sub default 'N/A')]" />
+		<logger level="INFO"
+			message="#['Audience (aud):   ' ++ (vars.tokenDetails.aud default 'N/A')]" />
+		<logger level="INFO"
+			message="#['Client ID (cid):  ' ++ (vars.tokenDetails.cid default 'N/A')]" />
+		<logger level="INFO"
+			message="#['Scopes (scp):     ' ++ ((vars.tokenDetails.scp default []) joinBy ', ')]" />
+		<logger level="INFO"
+			message="#['Issued At (iat):  ' ++ (vars.tokenDetails.iat default 'N/A')]" />
+		<logger level="INFO"
+			message="#['Expires At (exp): ' ++ (vars.tokenDetails.exp default 'N/A')]" />
+
+		<!-- Log any additional custom claims -->
+		<logger level="INFO"
+			message="========================================" />
+
+		<!-- Return simple success string -->
+		<set-payload value="Success" mimeType="text/plain" />
+
+		<logger level="INFO" message="✓ Request completed successfully" />
+		<logger level="INFO"
+			message="========================================" />
+	</flow>
+
+	<!-- ========================================= -->
+	<!-- FLOW: Call Microsoft Graph API - List Users (App Permission) -->
+	<!-- ========================================= -->
+	<flow name="graph-api-users-flow">
+		<http:listener config-ref="HTTP_Listener_Config"
+			path="/api/graph/users" allowedMethods="GET" />
+
+		<logger level="INFO"
+			message="========================================" />
+		<logger level="INFO"
+			message="Calling Microsoft Graph API /users endpoint" />
+
+		<!-- Extract Okta JWT token from Authorization header -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="oktaToken"><![CDATA[%dw 2.0
+output application/java
+---
+(attributes.headers."Authorization" default attributes.headers.authorization default "") replace "Bearer " with ""]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<logger level="INFO"
+			message="#['Okta Token: ' ++ (vars.oktaToken[0 to 50] default 'No token') ++ '...']" />
+
+		<!-- Exchange Okta token for Microsoft token using Federated Identity -->
+		<logger level="INFO" message="Exchanging Okta token for Microsoft Graph API token using federated identity..." />
+		
+		<http:request config-ref="Azure_Token_Config" 
+			path="/3c7f3dbd-6321-4c10-bf89-feabfba9fc8e/oauth2/v2.0/token" 
+			method="POST">
+			<http:body><![CDATA[#["grant_type=client_credentials&client_id=708e0bdc-88e1-4c71-a14e-08f677fa09a4&client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer&client_assertion=" ++ vars.oktaToken ++ "&scope=https://graph.microsoft.com/.default"]]]></http:body>
+			<http:headers><![CDATA[#[{
+				"Content-Type": "application/x-www-form-urlencoded"
+			}]]]></http:headers>
+		</http:request>
+
+		<!-- Extract Microsoft access token -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="microsoftToken"><![CDATA[%dw 2.0
+output application/java
+---
+(payload.access_token default "")]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<logger level="INFO"
+			message="#['✓ Got Microsoft token: ' ++ (vars.microsoftToken[0 to 50] default 'Failed') ++ '...']" />
+
+		<!-- Call Microsoft Graph API /users (works with app permissions) -->
+		<logger level="INFO" message="Calling Graph API /users endpoint..." />
+		
+		<http:request config-ref="Graph_API_Config" 
+			path="/v1.0/users?$top=5" 
+			method="GET">
+			<http:headers><![CDATA[#[{
+				"Authorization": "Bearer " ++ vars.microsoftToken
+			}]]]></http:headers>
+		</http:request>
+
+		<logger level="INFO"
+			message="✓ Successfully retrieved users from Graph API" />
+		<logger level="INFO"
+			message="========================================" />
+
+		<!-- Return the Graph API response as-is -->
+		<logger level="INFO"
+			message="#['Graph API Response: ' ++ write(payload, 'application/json')]" />
+	</flow>
+
+	<!-- ========================================= -->
+	<!-- FLOW: Call Microsoft Graph API /me (Delegated Permission) -->
+	<!-- ========================================= -->
+	<flow name="graph-api-flow">
+		<http:listener config-ref="HTTP_Listener_Config"
+			path="/api/graph/me" allowedMethods="GET" />
+
+		<logger level="INFO"
+			message="========================================" />
+		<logger level="INFO"
+			message="Calling Microsoft Graph API /me endpoint" />
+
+		<!-- Extract Okta JWT token from Authorization header -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="oktaToken"><![CDATA[%dw 2.0
+output application/java
+---
+(attributes.headers."Authorization" default attributes.headers.authorization default "") replace "Bearer " with ""]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<logger level="INFO"
+			message="#['Okta Token: ' ++ (vars.oktaToken[0 to 50] default 'No token') ++ '...']" />
+
+		<!-- Exchange Okta token for Microsoft token using Federated Identity -->
+		<logger level="INFO" message="Exchanging Okta token for Microsoft Graph API token using federated identity..." />
+		
+		<http:request config-ref="Azure_Token_Config" 
+			path="/3c7f3dbd-6321-4c10-bf89-feabfba9fc8e/oauth2/v2.0/token" 
+			method="POST">
+			<http:body><![CDATA[#["grant_type=client_credentials&client_id=708e0bdc-88e1-4c71-a14e-08f677fa09a4&client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer&client_assertion=" ++ vars.oktaToken ++ "&scope=https://graph.microsoft.com/.default"]]]></http:body>
+			<http:headers><![CDATA[#[{
+				"Content-Type": "application/x-www-form-urlencoded"
+			}]]]></http:headers>
+		</http:request>
+
+		<!-- Extract Microsoft access token -->
+		<ee:transform>
+			<ee:variables>
+				<ee:set-variable variableName="microsoftToken"><![CDATA[%dw 2.0
+output application/java
+---
+(payload.access_token default "")]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<logger level="INFO"
+			message="#['✓ Got Microsoft token: ' ++ (vars.microsoftToken[0 to 50] default 'Failed') ++ '...']" />
+
+		<!-- Call Microsoft Graph API with Microsoft token -->
+		<logger level="INFO" message="Calling Graph API with Microsoft token..." />
+		
+		<http:request config-ref="Graph_API_Config" 
+			path="/v1.0/me" 
+			method="GET">
+			<http:headers><![CDATA[#[{
+				"Authorization": "Bearer " ++ vars.microsoftToken
+			}]]]></http:headers>
+		</http:request>
+
+		<logger level="INFO"
+			message="✓ Successfully retrieved user profile from Graph API" />
+		<logger level="INFO"
+			message="========================================" />
+
+		<!-- Return the Graph API response as-is -->
+		<logger level="INFO"
+			message="#['Graph API Response: ' ++ write(payload, 'application/json')]" />
+		
+		<error-handler>
+			<on-error-propagate type="HTTP:BAD_REQUEST">
+				<logger level="ERROR" message="#['Graph API Error: ' ++ payload]" />
+				<logger level="ERROR" message="#['Microsoft Token (first 100 chars): ' ++ (vars.microsoftToken[0 to 100] default 'No token')]" />
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	
+	<!-- 
+	Uncomment for CloudHub deployment with API Manager.
+	Keep commented for local testing.
+	
+	<api-gateway:autodiscovery apiId="${appId}"
+		flowRef="protected-api-flow" />
+	-->
+ 
+	<!-- ========================================= -->
+	<!-- FLOW: Health Check (Unsecured) -->
+	<!-- ========================================= -->
+	<flow name="health-check-flow">
+		<http:listener config-ref="HTTP_Listener_Config"
+			path="/api/health" allowedMethods="GET" />
+
+		<set-payload value="Healthy" mimeType="text/plain" />
+
+		<logger level="INFO"
+			message="Health check performed - Status: Healthy" />
+	</flow>
+
+</mule>
